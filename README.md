@@ -6,6 +6,9 @@ An [MCP](https://modelcontextprotocol.io/) server that gives an AI assistant liv
 - read the UE4SS log and crash reports
 - with your approval, run Lua inside the game
 
+This lets AI assistants help debug broken mods or build new ones without needing you to close & re-open the game frequently to have a new test probe load, which was the pattern I (the human writing this sentence) got bored of.
+Some things are easier for LLMs to reason with if they can debug live instead of trying to decompile assembly.
+
 It has two parts:
 
 | Part | Where it runs | What it does |
@@ -42,6 +45,10 @@ This is a hobby tool. It has been used and tested only with the setup below; any
 - **Not tested:** other games, Linux or Steam Deck (Proton), other UE4SS builds, and other mods' hooks beyond the ones listed in [docs/REFERENCE.md](docs/REFERENCE.md#known-pitfalls-on-this-ue4ss-fork).
 
 Back up your saves before experimenting. `lua_eval` can do anything a UE4SS mod can, including corrupting a save.
+
+### Human review disclosure
+
+The code in this repository has not been subject to human review, however I have used the tooling extensively to develop my own mods and fix others, so I have relatively high confidence in it at least doing what it advertises.
 
 ## Setup
 
