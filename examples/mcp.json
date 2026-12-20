@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "stellarblade-game": {
+      "command": "uv",
+      "args": ["run", "--script", "C:\\path\\to\\Stellar Blade UE4SS MCP\\server\\sb_game_mcp.py"],
+      "env": {
+        "SB_GAME_DIR": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\StellarBlade"
+      }
+    }
+  }
+}

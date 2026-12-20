@@ -1,0 +1,9 @@
+# test scratch folders (created next to the tests)
+tests/bridge_test_*/
+tests/mcp_e2e_*/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# UE4SS needs the folder to be called Scripts; keep it even if a global gitignore ignores [Ss]cripts
+!mod/UE4SS_MCP/Scripts/

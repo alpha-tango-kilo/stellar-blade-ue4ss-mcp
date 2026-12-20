@@ -1,0 +1,9 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[lint.per-file-ignores]
+# the tests are long check lists; their assertion lines stay on one line each
+"tests/*" = ["E501"]

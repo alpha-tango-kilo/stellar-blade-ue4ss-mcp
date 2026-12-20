@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "ask": ["mcp__stellarblade-game__lua_eval"],
+    "allow": [
+      "mcp__stellarblade-game__game_status",
+      "mcp__stellarblade-game__read_log",
+      "mcp__stellarblade-game__crash_reports",
+      "mcp__stellarblade-game__find_objects",
+      "mcp__stellarblade-game__find_class",
+      "mcp__stellarblade-game__inspect_object",
+      "mcp__stellarblade-game__list_functions",
+      "mcp__stellarblade-game__enum_values"
+    ]
+  }
+}
