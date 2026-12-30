@@ -26,7 +26,7 @@ local function prop(n, ty) return { GetFName = function() return fname(n) end, G
 
 -- Struct types and values: like the fork, a struct value's GetFullName names its type, fields read by name.
 local function stype(short, fields, super)
-    local t = setmetatable({ full = "ScriptStruct /Script/SB." .. short, short = short, addr = 0x900 }, Obj)
+    local t = setmetatable({ full = "ScriptStruct /Script/SB." .. short, short = short, addr = 0x10900 }, Obj)
     t.ForEachProperty = function(_, f) for _, fp in ipairs(fields) do f(fp) end end
     t.GetSuperStruct = function() return super end
     return t
@@ -39,6 +39,29 @@ end
 local function svalue(st, fields)
     return setmetatable(fields, { __index = { GetFullName = function() return st.full end, IsValid = function() return true end } })
 end
+-- A wrapper around a pointer that is really other data: UE4SS reads the memory behind it for everything but
+-- GetAddress, which crashes the real game. The fake counts those reads instead.
+D.badReads = 0
+local function badobj(addr)
+    local function read() D.badReads = D.badReads + 1 error("access violation") end
+    return setmetatable({}, { __index = { GetAddress = function() return addr end, IsValid = read, GetFullName = read, GetFName = read, GetClass = read } })
+end
+-- A property whose every inner-type getter hands back a bad pointer, as a one-bit BoolProperty's bytes would.
+local function badprop(n, ty)
+    local bp = prop(n, ty)
+    local function bad() return badobj(0x1010001) end
+    bp.GetEnum, bp.GetPropertyClass, bp.GetStruct = bad, bad, bad
+    return bp
+end
+D.pawnClass = setmetatable({ full = "Class /Script/SB.BadPawn", short = "BadPawn", addr = 0x10400 }, Obj)
+D.pawnClass.ForEachProperty = function(_, f)
+    for _, ty in ipairs({ "BoolProperty", "EnumProperty", "ObjectProperty", "ClassProperty", "StructProperty", "WeakObjectProperty" }) do
+        f(badprop("p" .. ty, ty))
+    end
+end
+D.pawnClass.GetSuperStruct = function() return nil end
+D.pawn = setmetatable({ full = "BadPawn /Game/Map/E04.E04:PersistentLevel.Pawn_1", short = "Pawn_1", addr = 0x10C0002000, class = D.pawnClass,
+    values = { pBoolProperty = true, pEnumProperty = 1, pObjectProperty = badobj(0x1010001), pClassProperty = badobj(0x7ff800000000 * 4) } }, Obj)
 local VecT = stype("Vec2", { prop("X", "FloatProperty"), prop("Y", "FloatProperty") })
 local PhaseBaseT = stype("PhaseBase", { prop("Id", "IntProperty") })
 local PhaseT = stype("SBAutoGameSavePhase", { prop("Phase", "IntProperty"), prop("Elapsed", "FloatProperty"), sprop("Where", VecT) }, PhaseBaseT)
@@ -51,7 +74,7 @@ local function aprop(n, inner)
 end
 D.traps, D.trapReads = { WeakOwner = true, ItemMap = true, OnChanged = true, WeakList = true, Label = true, Labels = true }, 0
 
-local Super = setmetatable({ full = "Class /Script/Engine.PlayerController", short = "PlayerController", addr = 0x100 }, Obj)
+local Super = setmetatable({ full = "Class /Script/Engine.PlayerController", short = "PlayerController", addr = 0x10100 }, Obj)
 Super.ForEachProperty = function(self, f) f(prop("Pawn", "ObjectProperty")) end
 Super.ForEachFunction = function(self, f)
     f({ GetFName = function() return fname("ClientRestart") end, ForEachProperty = function(_, g) g(prop("NewPawn", "ObjectProperty")) end })
@@ -59,7 +82,7 @@ end
 Super.GetSuperStruct = function() return nil end
 Super.class = setmetatable({ short = "Class" }, Obj)
 
-local Cls = setmetatable({ full = "Class /Script/SB.SBPlayerController", short = "SBPlayerController", addr = 0x200 }, Obj)
+local Cls = setmetatable({ full = "Class /Script/SB.SBPlayerController", short = "SBPlayerController", addr = 0x10200 }, Obj)
 -- Like UE4SS's UStruct ForEachProperty: walks whatever struct it is handed (its `fields`), so it also lists a
 -- function's parameters when called on a function object that has no ForEachProperty of its own.
 Cls.fields = { prop("AutoSaveIntervalSec", "FloatProperty"), prop("bUseAutoSave", "BoolProperty"),
@@ -84,12 +107,13 @@ D.pc = setmetatable({ full = "SBNetworkPlayerController /Game/Map/E04.E04:Persis
     values = { AutoSaveIntervalSec = 60.0, bUseAutoSave = false, AutoSaveSlotName = fname("EVEAutoSave"),
         Scores = { 3, 4 }, AutoSavePhase = svalue(PhaseT, { Phase = 2, Elapsed = 1.5, Id = 7, Where = svalue(VecT, { X = 1.0, Y = -2.0 }) }) } }, Obj)
 
-local Enum = setmetatable({ full = "Enum /Script/SB.ESBUILogicType", short = "ESBUILogicType", addr = 0x300 }, Obj)
+local Enum = setmetatable({ full = "Enum /Script/SB.ESBUILogicType", short = "ESBUILogicType", addr = 0x10300 }, Obj)
 Enum.ForEachName = function(self, f)
     f(fname("ESBUILogicType_Shop"), 10); f(fname("ESBUILogicType_TeleportCamp"), 42); f(fname("ESBUILogicType_TeleportRegion"), 43)
 end
 
 FindAllOf = function(c)
+    if c == "BadPawn" then return { D.pawn } end
     if c == "SBNetworkPlayerController" or c == "PlayerController" then return { D.pc } end
     return nil
 end

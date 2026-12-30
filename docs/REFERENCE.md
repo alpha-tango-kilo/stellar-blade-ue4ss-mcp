@@ -92,6 +92,13 @@ sparse delegates), maps, sets, field paths, and **`TextProperty` (`FText`)**. Re
 caused a real crash during development (see below); the type being wrong doesn't raise a Lua error,
 it's a native access violation that `pcall` cannot catch.
 
+**Asking a property for its inner type can crash too.** Only call `GetEnum` on an `EnumProperty`,
+`GetPropertyClass` on an `ObjectProperty` or `ClassProperty`, and `GetStruct` on a `StructProperty`. A crash on
+2026-12-30 was `IsValid` on `0x1010001`, which matches a one-bit `BoolProperty`'s size, offset and masks read as a
+pointer. `IsValid` reads the object's memory, so it is not a safe check for a garbage pointer. `GetAddress` only
+returns the stored pointer: the mod rejects addresses that can't be an object (misaligned or out of range) before
+calling anything else. That does not detect an object that has been freed.
+
 ## How it stays safe on this UE4SS fork
 
 Each request runs once, on the game thread, in a fresh Lua environment. The mod keeps one `LoopAsync`

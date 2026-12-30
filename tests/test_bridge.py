@@ -131,6 +131,17 @@ check(
     str(r),
 )
 
+r = request("return props('BadPawn /Game/Map/E04.E04:PersistentLevel.Pawn_1')")
+bad = {p["name"]: p for p in r["result"]} if isinstance(r.get("result"), list) else {}
+check("garbage pointers are never dereferenced (2026-12-30 crash)", len(bad) == 6 and driver.badReads == 0, str(r))
+check(
+    "a garbage pointer is reported, and the rest still read",
+    bad.get("pBoolProperty", {}).get("value") is True
+    and bad.get("pBoolProperty", {}).get("type") == "BoolProperty"
+    and bad.get("pObjectProperty", {}).get("value") == "<not read: bad object address>",
+    str(r),
+)
+
 r = request("return props('/Script/Nope.Missing')")
 check("missing object -> nil + message", r["ok"] and r["result"] == [None, "no such object"], str(r))
 

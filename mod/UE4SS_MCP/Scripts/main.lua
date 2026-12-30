@@ -52,6 +52,20 @@ local function try(f, ...)
     return nil
 end
 
+-- False if a wrapper's address can't be a real object. GetAddress only returns the stored pointer, while IsValid,
+-- GetFullName and the rest read the memory behind it, and pcall can't catch the access violation if it is garbage.
+-- Objects are 8-byte aligned, above the first 64 KiB and in the lower half of the address space. This catches
+-- misread data such as 0x1010001, not a freed object. Null and wrappers without an address pass: they are safe to ask.
+local function plausible(o)
+    local addr = try(function()
+        return o:GetAddress()
+    end)
+    if math.type(addr) ~= "integer" or addr == 0 then
+        return true
+    end
+    return addr >= 0x10000 and addr < 0x800000000000 and addr % 8 == 0
+end
+
 -- A UE4SS value as plain Lua data (tables, strings, numbers), for JSON.
 local plain
 plain = function(v, depth)
@@ -68,6 +82,9 @@ plain = function(v, depth)
             out[k] = plain(x, depth + 1)
         end
         return out
+    end
+    if not plausible(v) then
+        return "<not read: bad object address>"
     end
     -- userdata: a UObject, an FString / FName / FText, a TArray, or something else
     local full = try(function()
@@ -190,7 +207,7 @@ local function fname(o)
 end
 
 local function valid(o)
-    return o ~= nil and try(function()
+    return o ~= nil and plausible(o) and try(function()
         return o:IsValid()
     end) == true
 end
@@ -219,19 +236,24 @@ local function obj(path)
     return nil
 end
 
+-- The getter for each property type's inner enum, class or struct. Never call one on another type: on 2026-12-30 an
+-- unfiltered inspect_object of a pawn crashed the game in IsValid on 0x1010001, which is a one-bit BoolProperty's
+-- size, offset and masks (01 00 01 01) read as a pointer.
+local INNER_GETTERS = {
+    EnumProperty = "GetEnum",
+    ObjectProperty = "GetPropertyClass",
+    ClassProperty = "GetPropertyClass",
+    StructProperty = "GetStruct",
+}
+
 local function prop_type(p)
     local t = try(function()
         return p:GetClass():GetFName():ToString()
     end) or "?"
-    local inner = try(function()
-        local e = p:GetEnum()
-        return e and e:IsValid() and e:GetFName():ToString() or nil
-    end) or try(function()
-        local c = p:GetPropertyClass()
-        return c and c:IsValid() and c:GetFName():ToString() or nil
-    end) or try(function()
-        local s = p:GetStruct()
-        return s and s:IsValid() and s:GetFName():ToString() or nil
+    local getter = INNER_GETTERS[t]
+    local inner = getter and try(function()
+        local x = p[getter](p)
+        return valid(x) and x:GetFName():ToString() or nil
     end)
     return inner and (t .. "<" .. inner .. ">") or t
 end
