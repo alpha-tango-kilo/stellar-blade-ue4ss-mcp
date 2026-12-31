@@ -69,7 +69,8 @@ mcp = MCPServer(
         "RegisterKeyBind yourself in lua_eval; never read a property's value directly unless its type is a "
         "plain scalar, Object/Class reference, or a Struct/Array of those - weak/soft/lazy pointers, "
         "interfaces, delegates, maps, sets and FText are not safe to dereference here and have crashed the "
-        "game in testing (a native access violation, not a Lua error, so pcall does not catch it); use the "
+        "game in testing (a native access violation, not a Lua error, so pcall does not catch it); never index a "
+        "game object with a name built at run time (o[prefix .. i]), only with names written in the code; use the "
         "find/obj/props/funcs/enum/find_class helpers, which already avoid all of this, rather than raw UE4SS "
         "calls where a helper exists."
     ),
@@ -240,7 +241,8 @@ def lua_eval(code: str, timeout_s: float = 10.0) -> str:
     another mod's); never call RegisterHook/LoopAsync/ExecuteInGameThread/RegisterKeyBind yourself; never
     read a property's value directly unless it's a scalar, Object/Class reference, or Struct/Array of those
     - weak/soft/lazy pointers, interfaces, delegates, maps, sets and FText have crashed the game when read
-    directly (see the server's instructions or docs/REFERENCE.md) - use props()/find()/funcs()/enum() instead.
+    directly (see the server's instructions or docs/REFERENCE.md); never index a game object with a name built
+    at run time (o[prefix .. i]), only with names written in the code - use props()/find()/funcs()/enum() instead.
     """
     return _reply(_bridge_call(code, timeout_s))
 

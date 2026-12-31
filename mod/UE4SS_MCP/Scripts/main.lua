@@ -377,6 +377,32 @@ local function first_line(e)
     return (tostring(e):match("^[^\n]*") or "?")
 end
 
+-- Every name used to index a game object, kept for the whole session. The fork's UObject __index looks the name up
+-- in a process-wide cache (ensure_str_const) whose keys point at the Lua string's own bytes and are never removed.
+-- Once Lua frees such a string, a later lookup of any name can compare against freed memory: on 2026-12-31 that
+-- crashed the game (memcmp, UE4SS+0x4aee9a) in an unfiltered inspect_object of an anim instance. pcall can't catch it.
+local KEPT_NAMES, KEPT_CHUNKS = {}, {}
+local function keep(name)
+    local kept = KEPT_NAMES[name]
+    if not kept then
+        KEPT_NAMES[name] = name
+        kept = name
+    end
+    return kept -- the first copy: Lua makes a new object for each copy of a string over 40 characters
+end
+
+-- The same for names written in a request (o.Name, o["Name"]), which Lua would free along with the request's code.
+-- Up to 40 characters, equal strings are one object, so keeping the word before loading keeps the code's constant.
+-- A longer word is a separate object, so then the loaded code itself is kept (once per distinct request text).
+local function keep_code_names(code)
+    local long = false
+    for word in code:gmatch("[%w_]+") do
+        keep(word)
+        long = long or #word > 40
+    end
+    return long
+end
+
 local read_value -- defined below (struct_fields and read_value call each other)
 
 -- A struct value's fields by name (parent structs too), nested structs up to 3 deep. A struct value's
@@ -418,7 +444,7 @@ read_value = function(holder, p, depth)
     if not readable then
         return "<not read: " .. t .. ">"
     end
-    local n = fname(p)
+    local n = keep(fname(p))
     local ok, v = pcall(function()
         return holder[n]
     end)
@@ -580,9 +606,13 @@ local function run_request(text)
         end,
         find = find, obj = obj, props = props, funcs = funcs, enum = enum, plain = plain, find_class = find_class,
     }, { __index = _G })
+    local long = keep_code_names(code)
     local chunk, err = load(code, "=request", "t", env)
     if not chunk then
         return id, { ok = false, error = "syntax: " .. tostring(err), output = output }
+    end
+    if long then
+        KEPT_CHUNKS[code] = KEPT_CHUNKS[code] or chunk
     end
     local t0 = os.clock()
     local res = table.pack(xpcall(chunk, debug.traceback))

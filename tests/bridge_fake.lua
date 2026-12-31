@@ -112,7 +112,49 @@ Enum.ForEachName = function(self, f)
     f(fname("ESBUILogicType_Shop"), 10); f(fname("ESBUILogicType_TeleportCamp"), 42); f(fname("ESBUILogicType_TeleportRegion"), 43)
 end
 
+-- An object whose property names are fresh strings on every walk, as UE4SS makes them (a name written as a constant
+-- here would stay alive by itself). Like the fork's name cache, indexing it notes where the name's bytes are ("%p"),
+-- without keeping the name alive.
+D.namePointers = {}
+local AnimCls = setmetatable({ full = "AnimBlueprintGeneratedClass /Game/Anim.Anim_C", short = "Anim_C", addr = 0x10500 }, Obj)
+AnimCls.ForEachProperty = function(_, f)
+    for _, len in ipairs({ 28, 60 }) do -- up to 40 characters Lua shares equal strings; longer ones are separate objects
+        for i = 10, 29 do
+            local ap = prop("", "IntProperty")
+            ap.GetFName = function()
+                return { ToString = function() return ("AnimGraphNode_"):rep(5):sub(1, len - 2) .. i end }
+            end
+            f(ap)
+        end
+    end
+end
+AnimCls.GetSuperStruct = function() return nil end
+D.anim = setmetatable({}, { __index = function(_, k)
+    if k == "GetClass" then return function() return AnimCls end end
+    if Obj[k] then
+        return ({ IsValid = function() return true end, GetAddress = function() return 0x10C0003000 end,
+            GetFullName = function() return "Anim_C /Game/Map/E04.E04:PersistentLevel.Anim_1" end })[k]
+    end
+    D.namePointers[#D.namePointers + 1] = string.format("%p", k)
+    return 1
+end })
+-- Requests note their own function here, to see whether it outlives them.
+LIVE_CHUNKS = setmetatable({}, { __mode = "k" })
+function D.live_chunks()
+    local n = 0
+    for _ in pairs(LIVE_CHUNKS) do n = n + 1 end
+    return n
+end
+-- Collects garbage and fills the freed memory, so a name made again gets a new address unless it was kept alive.
+function D.recycle_strings()
+    collectgarbage()
+    collectgarbage()
+    D.filler = {}
+    for i = 1, 20000 do D.filler[i] = ("filler%06d"):format(i):rep(i % 5 + 1) end
+end
+
 FindAllOf = function(c)
+    if c == "Anim_C" then return { D.anim } end
     if c == "BadPawn" then return { D.pawn } end
     if c == "SBNetworkPlayerController" or c == "PlayerController" then return { D.pc } end
     return nil

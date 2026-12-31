@@ -268,6 +268,38 @@ check(
     str(vals)[:300],
 )
 
+
+def name_pointers(code: str) -> tuple[list[str], dict]:
+    """Where the bytes of each name used to index the fake anim instance were, in order."""
+    driver.namePointers = lua.table()
+    resp = request(code)
+    return list(driver.namePointers.values()), resp
+
+
+# UE4SS caches a pointer to each name an object is indexed with, so the name must stay at that address for good.
+for what, code, count in (
+    ("props()", "return props('Anim_C /Game/Map/E04.E04:PersistentLevel.Anim_1')", 40),
+    ("a request's code", "return FindAllOf('Anim_C')[1].OnlyInThisRequest", 1),
+):
+    first, r = name_pointers(code)
+    driver.recycle_strings()
+    second, _ = name_pointers(code)
+    check(
+        f"names from {what} are kept alive (2026-12-31 crash)",
+        len(first) == count and first == second,
+        f"{first} {second} {r}",
+    )
+
+# A name over 40 characters is held only by the request's own code, so that code has to be kept.
+note = "LIVE_CHUNKS[debug.getinfo(1, 'f').func] = true return FindAllOf('Anim_C')[1]."
+request(note + "ShortName")
+driver.recycle_strings()
+check("a request's code is normally freed", driver.live_chunks() == 0, str(driver.live_chunks()))
+for _ in range(2):
+    request(note + "bAPropertyNameWrittenInARequestThatIsOverFortyCharacters")
+driver.recycle_strings()
+check("code with a name over 40 characters is kept, once", driver.live_chunks() == 1, str(driver.live_chunks()))
+
 check("still exactly one live loop", driver.live_loops() == 1)
 check("LoopAsync registered exactly once", driver.registrations == 1, str(driver.registrations))
 check("LoopAsync never called from the game thread", driver.gameThreadRegistrations == 0)

@@ -74,6 +74,9 @@ The bridge refuses to answer at all past 8 MiB, returning `{"ok": false, "error"
 - **Don't read a property's value directly** (`obj.SomeProp`) unless you know its type is safe (see the
   table below). Use the provided `props(objOrPath, filter)` helper instead — it already skips unsafe
   types for you. The same applies to any code that walks `ForEachProperty` by hand.
+- **Index a game object only with names written out in the code** (`o.Name`, `o["Name"]`), or use `props()`. A name
+  built at run time (`o[prefix .. i]`, `o[p:GetFName():ToString()]`) can crash the game later, in any mod; see
+  [Known pitfalls](#known-pitfalls-on-this-ue4ss-fork).
 - **Prefer the helpers** over raw UE4SS calls: `find(class, limit, filter)`, `obj(path)`,
   `props(objOrPath, filter)`, `funcs(classOrObj, filter, supers)`, `enum(path, filter)`, `plain(value)`,
   `find_class(name)`. They're read-only and already work around the pitfalls below.
@@ -129,6 +132,17 @@ mod on this fork, not just this one.
   misread as a pointer), and reading a UMG `TextBlock`'s `Text` crashed reading `0x24` (an empty `FText`
   with a null text-data pointer). Both are native access violations, not Lua errors — `pcall` does not
   catch them.
+- **Indexing a UObject with a name that Lua later frees.** `UObject.__index` and `__newindex` (`prepare_to_handle` in
+  `LuaUObject.hpp`) convert the property name with `ensure_str_const`, which keeps a process-wide cache. Its keys are
+  views of the Lua string's own bytes, not copies, and are never removed. When Lua frees the string, the key points at
+  freed memory, and a later lookup of the same length in the same hash bucket compares against it. Usually that
+  memory is still mapped and nothing happens; if it isn't, the game crashes. This is about the property's *name*: its
+  type doesn't matter. On 2026-12-31 an unfiltered `inspect_object` of Eve's anim instance, which has hundreds of
+  properties, crashed this way in `memcmp` (called at `UE4SS+0x4aee9a`) while looking up a 28-character name starting
+  with `AnimGrap`. Struct values are not affected: their `__index` doesn't use the cache. **Fix:** the mod keeps every
+  name it indexes with for the whole session, and also the names written in each request's code. **Not covered:** names
+  built at run time in `lua_eval`; other mods that index objects with built names (the cache is shared by all of them);
+  and reloading mods while the game runs (Ctrl+R), which frees every mod's strings at once. Restart the game instead.
 - **A missing key on a UE4SS object** (for example `obj.NoSuchField`) returns an *invalid* UObject, which
   is truthy in Lua, not `nil`. Code that checks `if obj.SomeMethod then ... end` to see whether a method
   exists will take the wrong branch; check `type(obj.SomeMethod) == "function"` instead.
